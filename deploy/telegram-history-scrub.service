@@ -1,0 +1,30 @@
+[Unit]
+Description=Telegram history scrub (rolling retention purge)
+Documentation=https://github.com/hobbes-kp1/telegram-history-scrub
+# Wait for the network so Telethon can reach Telegram
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=tgscrub
+Group=tgscrub
+WorkingDirectory=/opt/telegram-history-scrub
+Environment=UV_CACHE_DIR=/var/cache/uv
+# Secrets are encrypted at rest with systemd-creds; decrypted copies are exposed
+# only to this unit, under $CREDENTIALS_DIRECTORY/TG_API_ID and /TG_API_HASH.
+LoadCredentialEncrypted=TG_API_ID:/etc/telegram-history-scrub/creds/TG_API_ID.cred
+LoadCredentialEncrypted=TG_API_HASH:/etc/telegram-history-scrub/creds/TG_API_HASH.cred
+ExecStart=/usr/bin/bash /opt/telegram-history-scrub/deploy/run-all.sh
+
+# Hardening (standard set)
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/telegram-history-scrub
+RestrictSUIDSGID=true
+RestrictRealtime=true
+
+[Install]
+WantedBy=multi-user.target

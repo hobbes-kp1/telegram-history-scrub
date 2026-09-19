@@ -1,0 +1,13 @@
+[Unit]
+Description=Run the Telegram history scrub daily
+
+[Timer]
+# Every day at 02:30 Europe/Paris, with a short random offset to avoid
+# a fixed, predictable run window.
+OnCalendar=*-*-* 02:30:00 Europe/Paris
+RandomizedDelaySec=600
+Persistent=true
+Unit=telegram-history-scrub.service
+
+[Install]
+WantedBy=timers.target
