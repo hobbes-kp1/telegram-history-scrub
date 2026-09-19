@@ -13,6 +13,8 @@ Daily, unattended purge of Telegram server-side chat history for OpenClaw-relate
 - **Forum groups**: purge **all topics** inside configured groups; topics themselves are kept.
 - Only **date-windowed** purges are used in production. `full_revoke` / `purge_all` modes exist in the config model but are unused by default.
 - **Dry-run is the default**: report what would be deleted without deleting.
+- **Service/structural messages are never targeted**: forum topic header/root messages (`message.action` set, or `message.id == topic_id`) are excluded — Telegram refuses to delete them, so counting them would inflate every run by one phony message per topic.
+- **Numeric ids are resolved against the user's dialogs**, not passed blindly to Telethon (bare numeric strings are not resolvable as entities) — use the ids printed by `--list-chats`.
 - Delete with `revoke=True` (both sides, server-side), in batches, honoring `FloodWaitError`.
 - Credentials (API_ID, API_HASH, session) come from the environment/secret store — never from the repo or command line.
 
@@ -28,7 +30,10 @@ Daily, unattended purge of Telegram server-side chat history for OpenClaw-relate
 
 ## Outputs
 
-- Log lines per target/topic: messages scanned / deleted / skipped / errors, flood waits.
+- **Per-target summary line** at INFO: `target <id> (<kind>) done: scanned=…, would delete|deleted=…, skipped=… (across N topics)` — so each configured target reports its own numbers.
+- Per-batch deletion detail at DEBUG (the per-100-message lines are hidden at INFO to keep output readable).
+- Flood-wait warnings and errors at WARN/ERROR.
+- Overall `summary:` line (all targets combined).
 - Exit code 0 on success (or no-op), non-zero on unrecoverable error (for cron/systemd alerting).
 - In dry-run: same report, nothing deleted.
 
@@ -71,7 +76,7 @@ done
 
 No structural code change needed: `--config` is already the per-user selector (no separate `--user` flag), and secrets travel as env / secret-store per run.
 
-`--list-chats` prints every dialog with its numeric id, name, type (`private_chat` / `forum_group` / `group` / `channel`) and topic count for forum groups — use those ids in the config instead of guessing URLs (private groups have no resolvable link, only a numeric id).
+`--list-chats` prints, per dialog: the pasteable id, `archived` flag when set, name, type (`private_chat` / `forum_group` / `group` / `channel`), topic count for forum groups, and a `config:` hint (or **"not a target"** for types the scrub doesn't handle — including legacy `-5…` ids of groups migrated to `-100…` forums). It also prints the session account at the top. Use the printed ids in the config instead of guessing URLs (private groups have no resolvable link, only a numeric id).
 
 ## Operational notes
 
