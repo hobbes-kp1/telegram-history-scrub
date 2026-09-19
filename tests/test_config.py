@@ -1,0 +1,51 @@
+"""Tests for telegram-history-scrub configuration loading."""
+
+from __future__ import annotations
+
+import pytest
+
+from telegram_history_scrub.config import Config, ConfigError
+
+
+def test_load_minimal(tmp_path):
+    cfg_file = tmp_path / "config.yaml"
+    cfg_file.write_text(
+        "retention_default_days: 7\n"
+        "targets:\n"
+        "  - type: private_chat\n"
+        "    chat: me\n"
+        "  - type: forum_group\n"
+        "    group: '@mygroup'\n"
+        "    retention_days: 5\n"
+    )
+    cfg = Config.load(cfg_file)
+    assert cfg.retention_default_days == 7
+    assert cfg.dry_run is True
+    assert len(cfg.targets) == 2
+    assert cfg.targets[0].kind == "private_chat"
+    assert cfg.targets[0].retention_days is None
+    assert cfg.targets[1].kind == "forum_group"
+    assert cfg.targets[1].retention_days == 5
+
+
+def test_empty_targets_rejected(tmp_path):
+    cfg_file = tmp_path / "config.yaml"
+    cfg_file.write_text("targets: []\n")
+    with pytest.raises(ConfigError):
+        Config.load(cfg_file)
+
+
+def test_bad_type_rejected(tmp_path):
+    cfg_file = tmp_path / "config.yaml"
+    cfg_file.write_text(
+        "targets:\n"
+        "  - type: supergroup\n"
+        "    chat: me\n"
+    )
+    with pytest.raises(ConfigError):
+        Config.load(cfg_file)
+
+
+def test_missing_file():
+    with pytest.raises(ConfigError):
+        Config.load("does-not-exist.yaml")

@@ -1,0 +1,157 @@
+"""Core scrubbing logic for telegram-history-scrub.
+
+Only date-windowed (rolling retention) purges are performed in production:
+messages older than ``now - N days`` are deleted with ``revoke=True``, which
+removes them for both sides on Telegram's servers. Private chats are never
+removed from the client; forum topics are preserved (only their messages are
+purged).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import UTC, datetime, timedelta
+
+from telethon import TelegramClient, functions
+from telethon.errors import FloodWaitError
+
+from telegram_history_scrub.config import Config, ConfigError, Target
+
+log = logging.getLogger("telegram-history-scrub")
+
+BATCH_SIZE = 100
+
+
+def cutoff_for(target: Target, cfg: Config) -> datetime:
+    days = target.retention_days or cfg.retention_default_days
+    return datetime.now(UTC) - timedelta(days=days)
+
+
+async def _message_ids_older_than(
+    client: TelegramClient, peer: object, cutoff: datetime, topic_id: int | None = None
+) -> list[int]:
+    """Collect IDs of messages older than ``cutoff`` inside ``peer`` (optionally
+    scoped to a forum topic via ``topic_id``). Newest messages come first, so we
+    can stop early once we reach a message newer than the cutoff."""
+    ids: list[int] = []
+    kwargs: dict = {"entity": peer}
+    if topic_id is not None:
+        kwargs["reply_to"] = topic_id
+    async for message in client.iter_messages(**kwargs):
+        if message.date is None:
+            continue
+        if message.date >= cutoff:
+            # iter_messages returns newest first: once we hit a message newer
+            # than the cutoff, every remaining message is at least as new.
+            continue
+        ids.append(message.id)
+        if len(ids) >= BATCH_SIZE * 50:  # safety ceiling per target/topic
+            log.warning("hit per-run safety ceiling; stopping early (target=%s)", peer)
+            break
+    return ids
+
+
+async def _delete_batches(
+    client: TelegramClient, peer: object, ids: list[int], apply: bool
+) -> tuple[int, int]:
+    """Delete ``ids`` in batches with revoke=True. Returns (deleted, skipped)."""
+    deleted = 0
+    skipped = 0
+    for start in range(0, len(ids), BATCH_SIZE):
+        batch = ids[start : start + BATCH_SIZE]
+        if not apply:
+            log.info("  [dry-run] would delete %d message(s)", len(batch))
+            deleted += len(batch)
+            continue
+        try:
+            result = await client.delete_messages(peer, batch, revoke=True)
+            n = result.deleted_count if hasattr(result, "deleted_count") else len(batch)
+            deleted += int(n)
+            log.info("  deleted %d message(s)", int(n))
+        except FloodWaitError as exc:
+            log.warning("flood wait %s seconds; sleeping", exc.seconds)
+            await asyncio.sleep(exc.seconds + 1)
+            skipped += len(batch)
+    return deleted, skipped
+
+
+async def scrub_target(
+    client: TelegramClient, target: Target, cfg: Config
+) -> dict[str, int]:
+    """Scrub one configured target. Returns a stats dict."""
+    cutoff = cutoff_for(target, cfg)
+    log.info(
+        "target %s (%s): retention=%d days, cutoff=%s",
+        target.peer,
+        target.kind,
+        target.retention_days or cfg.retention_default_days,
+        cutoff.date().isoformat(),
+    )
+    try:
+        peer = await client.get_input_entity(target.peer)
+    except (ValueError, TypeError) as exc:
+        log.error("cannot resolve target %r: %s", target.peer, exc)
+        return {"scanned": 0, "deleted": 0, "skipped": 0, "error": 1}
+
+    stats = {"scanned": 0, "deleted": 0, "skipped": 0, "error": 0}
+
+    if target.kind == "private_chat":
+        ids = await _message_ids_older_than(client, peer, cutoff)
+        stats["scanned"] = len(ids)
+        d, s = await _delete_batches(client, peer, ids, not cfg.dry_run)
+        stats["deleted"], stats["skipped"] = d, s
+        return stats
+
+    # forum_group: purge all topics, keep the topics themselves.
+    try:
+        topics = await client(
+            functions.messages.GetForumTopicsRequest(
+                peer=peer, offset_date=0, offset_id=0, offset_topic=0, limit=100
+            )
+        )
+    except Exception as exc:  # noqa: BLE001 - surface anything to stats/log
+        log.error("cannot list topics for %r: %s", target.peer, exc)
+        stats["error"] += 1
+        return stats
+
+    topic_ids: list[int] = [t.id for t in topics.topics if hasattr(t, "id")]
+    for topic_id in topic_ids:
+        ids = await _message_ids_older_than(client, peer, cutoff, topic_id=topic_id)
+        stats["scanned"] += len(ids)
+        d, s = await _delete_batches(client, peer, ids, not cfg.dry_run)
+        stats["deleted"] += d
+        stats["skipped"] += s
+    return stats
+
+
+async def run_scrub(cfg: Config) -> int:
+    """Connect and scrub every target. Returns process exit code."""
+    client = TelegramClient(str(cfg.session_path), cfg.api_id, cfg.api_hash)
+    await client.start()
+    try:
+        total = {"scanned": 0, "deleted": 0, "skipped": 0, "error": 0}
+        for target in cfg.targets:
+            stats = await scrub_target(client, target, cfg)
+            for key in total:
+                total[key] += stats.get(key, 0)
+        log.info(
+            "summary: %d scanned | %d %s | %d skipped | %d errors",
+            total["scanned"],
+            total["deleted"],
+            "would delete" if cfg.dry_run else "deleted",
+            total["skipped"],
+            total["error"],
+        )
+        return 1 if total["error"] else 0
+    finally:
+        await client.disconnect()
+
+
+def require_session_exists(cfg: Config) -> None:
+    """Fail fast (for unattended runs) when the session file is missing."""
+    if not cfg.session_path.is_file():
+        raise ConfigError(
+            f"session file not found: {cfg.session_path}. "
+            "Run once with --login to create it."
+        )
