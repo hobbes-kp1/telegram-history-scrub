@@ -55,7 +55,13 @@ class Config:
         config file at all and ``require_targets=False``: env credentials plus
         defaults suffice (session path overridable via TG_SESSION_PATH)."""
         path = Path(path)
-        if not path.is_file():
+        try:
+            exists = path.is_file()
+        except OSError:
+            # e.g. relative default "config.yaml" in a CWD the service user
+            # cannot traverse (PermissionError on stat) — treat as no config.
+            exists = False
+        if not exists:
             if not require_targets:
                 cfg = cls()
                 if os.environ.get("TG_SESSION_PATH"):

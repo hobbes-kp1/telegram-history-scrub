@@ -63,3 +63,17 @@ def test_empty_targets_ok_in_bootstrap(tmp_path):
     cfg_file.write_text("targets: []\n")
     cfg = Config.load(cfg_file, require_targets=False)
     assert cfg.targets == []
+
+
+def test_bootstrap_tolerates_unreadable_config_path(monkeypatch, tmp_path):
+    # e.g. service user running from a CWD it cannot traverse:
+    # is_file() raises PermissionError before "file missing" is decided.
+    import pathlib
+
+    def raiser(self):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(pathlib.Path, "is_file", raiser)
+    cfg = Config.load("/etc/telegram-history-scrub/janwyl.yaml", require_targets=False)
+    assert cfg.targets == []
+    assert cfg.retention_default_days == 7
