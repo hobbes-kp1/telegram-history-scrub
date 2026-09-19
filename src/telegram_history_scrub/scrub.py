@@ -157,7 +157,6 @@ async def list_chats(cfg: Config) -> None:
         dialogs = await client.get_dialogs()
         for dialog in sorted(dialogs, key=lambda d: str(d.id)):
             entity = dialog.entity
-            eid = getattr(entity, "id", None)
             name = dialog.name or ""
             username = getattr(entity, "username", None)
             if getattr(entity, "is_user", False):
