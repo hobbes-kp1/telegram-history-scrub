@@ -62,14 +62,14 @@ async def _delete_batches(
     for start in range(0, len(ids), BATCH_SIZE):
         batch = ids[start : start + BATCH_SIZE]
         if not apply:
-            log.info("  [dry-run] would delete %d message(s)", len(batch))
+            log.debug("  [dry-run] batch would delete %d message(s)", len(batch))
             deleted += len(batch)
             continue
         try:
             result = await client.delete_messages(peer, batch, revoke=True)
             n = result.deleted_count if hasattr(result, "deleted_count") else len(batch)
             deleted += int(n)
-            log.info("  deleted %d message(s)", int(n))
+            log.debug("  deleted %d message(s)", int(n))
         except FloodWaitError as exc:
             log.warning("flood wait %s seconds; sleeping", exc.seconds)
             await asyncio.sleep(exc.seconds + 1)
@@ -128,6 +128,15 @@ async def scrub_target(
         stats["scanned"] = len(ids)
         d, s = await _delete_batches(client, peer, ids, not cfg.dry_run)
         stats["deleted"], stats["skipped"] = d, s
+        log.info(
+            "target %s (%s) done: scanned=%d, %s=%d, skipped=%d",
+            target.peer,
+            target.kind,
+            stats["scanned"],
+            "would delete" if cfg.dry_run else "deleted",
+            stats["deleted"],
+            stats["skipped"],
+        )
         return stats
 
     # forum_group: purge all topics, keep the topics themselves.
@@ -149,6 +158,16 @@ async def scrub_target(
         d, s = await _delete_batches(client, peer, ids, not cfg.dry_run)
         stats["deleted"] += d
         stats["skipped"] += s
+    log.info(
+        "target %s (%s) done: scanned=%d, %s=%d, skipped=%d (across %d topics)",
+        target.peer,
+        target.kind,
+        stats["scanned"],
+        "would delete" if cfg.dry_run else "deleted",
+        stats["deleted"],
+        stats["skipped"],
+        len(topic_ids),
+    )
     return stats
 
 
