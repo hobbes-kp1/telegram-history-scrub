@@ -183,17 +183,16 @@ async def list_chats(cfg: Config) -> None:
                 except Exception as exc:  # noqa: BLE001 - display-only helper
                     extra = f" (topics: {type(exc).__name__})"
             handle = f" @{username}" if username else ""
+            peer_id = dialog.id  # pasteable form: -100… for groups, plain id for users
             if kind == "private_chat" and getattr(entity, "is_self", False):
                 hint = "config: chat: me"
             elif kind == "private_chat":
-                hint = f"config: chat: {eid}"
+                hint = f"config: chat: {peer_id}"
             elif kind == "forum_group":
-                hint = f"config: group: {eid}"
+                hint = f"config: group: {peer_id}"
             else:
-                hint = f"config: id: {eid}"
-            print(  # noqa: T201 - CLI output
-                f"{eid}  {name}{handle}  [{kind}{extra}]  {hint}"
-            )
+                hint = f"config: id: {peer_id}"
+            print(f"{peer_id}  {name}{handle}  [{kind}{extra}]  {hint}")
     finally:
         await client.disconnect()
 
