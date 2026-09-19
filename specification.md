@@ -39,17 +39,21 @@ uv run python -m telegram_history_scrub --config configs/jon.yaml       # dry-ru
 uv run python -m telegram_history_scrub --config configs/jon.yaml --apply  # live purge
 ```
 
-Session bootstrap (one-time, interactive):
+Session bootstrap (one-time, interactive) — **no config file needed**, env creds suffice:
 
 ```bash
-uv run python -m telegram_history_scrub --login --config configs/jon.yaml  # phone + code
+export TG_API_ID=<id> TG_API_HASH=<hash>
+uv run python -m telegram_history_scrub --login   # phone + code
+#    (session -> ./telegram-history-scrub.session, or $TG_SESSION_PATH)
 ```
 
 Pick targets (read-only, lists id/name/type/topic count for each dialog):
 
 ```bash
-uv run python -m telegram_history_scrub --list-chats --config configs/jon.yaml
+uv run python -m telegram_history_scrub --list-chats
 ```
+
+Only the scrub itself requires a config file (it must declare targets).
 
 ## Multi-user operation (FR12)
 

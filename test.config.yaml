@@ -8,7 +8,7 @@ dry_run: true               # --apply flips this at the CLI for real runs
 targets:
   # Private chats: content purged by retention, chat itself is NEVER removed.
   - type: private_chat
-    chat: "me"             # @username, or numeric id
+    chat: "@janwyl"             # @username, or numeric id
     retention_days: 7
 
   # Forum groups: every topic is purged, topics themselves are kept.

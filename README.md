@@ -22,15 +22,24 @@ and
 
 ```bash
 uv sync
-# one-time interactive login (stores the session file)
-uv run telegram-history-scrub --login --config configs/jon.yaml
-# list dialogs (id, name, type, topic count) to pick config targets — read-only
-uv run telegram-history-scrub --list-chats --config configs/jon.yaml
+export TG_API_ID=<id> TG_API_HASH=<hash>   # from my.telegram.org
+
+# 1) one-time interactive login — NO config file needed yet
+uv run telegram-history-scrub --login
+#    (session -> ./telegram-history-scrub.session, or $TG_SESSION_PATH)
+
+# 2) list dialogs (id, name, type, topic count) to pick targets — read-only
+uv run telegram-history-scrub --list-chats
+
+# 3) write configs/jon.yaml using the ids from step 2, then:
 # dry-run
 uv run telegram-history-scrub --config configs/jon.yaml
 # live purge
 uv run telegram-history-scrub --config configs/jon.yaml --apply
 ```
+
+> `--login` and `--list-chats` only need the env credentials — the config file
+> is required exclusively by the scrub itself (it must declare targets).
 
 ## Multi-user
 

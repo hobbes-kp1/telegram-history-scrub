@@ -69,8 +69,9 @@ def main(argv: list[str] | None = None) -> None:
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    bootstrap = args.login or args.list_chats
     try:
-        cfg = Config.load(args.config)
+        cfg = Config.load(args.config, require_targets=not bootstrap)
     except ConfigError as exc:
         print(f"config error: {exc}", file=sys.stderr)
         raise SystemExit(2) from exc

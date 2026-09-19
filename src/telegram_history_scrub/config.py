@@ -50,9 +50,17 @@ class Config:
         return value
 
     @classmethod
-    def load(cls, path: Path | str) -> Config:
+    def load(cls, path: Path | str, require_targets: bool = True) -> Config:
+        """Load config. Bootstrap actions (--login, --list-chats) may run with no
+        config file at all and ``require_targets=False``: env credentials plus
+        defaults suffice (session path overridable via TG_SESSION_PATH)."""
         path = Path(path)
         if not path.is_file():
+            if not require_targets:
+                cfg = cls()
+                if os.environ.get("TG_SESSION_PATH"):
+                    cfg.session_path = Path(os.environ["TG_SESSION_PATH"])
+                return cfg
             raise ConfigError(f"config file not found: {path}")
         raw: Any = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         if not isinstance(raw, dict):
@@ -72,8 +80,10 @@ class Config:
             cfg.session_path = Path(session)
 
         targets = raw.get("targets", [])
-        if not isinstance(targets, list) or not targets:
+        if require_targets and (not isinstance(targets, list) or not targets):
             raise ConfigError("config must declare at least one target.")
+        if not isinstance(targets, list):
+            targets = []
         for entry in targets:
             if not isinstance(entry, dict):
                 raise ConfigError("each target must be a mapping.")

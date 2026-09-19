@@ -49,3 +49,17 @@ def test_bad_type_rejected(tmp_path):
 def test_missing_file():
     with pytest.raises(ConfigError):
         Config.load("does-not-exist.yaml")
+
+
+def test_missing_file_bootstrap_ok(tmp_path):
+    # --login / --list-chats run before any config exists: no file, no targets
+    cfg = Config.load(str(tmp_path / "nope.yaml"), require_targets=False)
+    assert cfg.retention_default_days == 7
+    assert cfg.targets == []
+
+
+def test_empty_targets_ok_in_bootstrap(tmp_path):
+    cfg_file = tmp_path / "config.yaml"
+    cfg_file.write_text("targets: []\n")
+    cfg = Config.load(cfg_file, require_targets=False)
+    assert cfg.targets == []
