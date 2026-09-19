@@ -45,6 +45,12 @@ Session bootstrap (one-time, interactive):
 uv run python -m telegram_history_scrub --login --config configs/jon.yaml  # phone + code
 ```
 
+Pick targets (read-only, lists id/name/type/topic count for each dialog):
+
+```bash
+uv run python -m telegram_history_scrub --list-chats --config configs/jon.yaml
+```
+
 ## Multi-user operation (FR12)
 
 One install serves every OpenClaw user; each user gets their own config, their own session, and one interactive login:
@@ -60,6 +66,8 @@ done
 ```
 
 No structural code change needed: `--config` is already the per-user selector (no separate `--user` flag), and secrets travel as env / secret-store per run.
+
+`--list-chats` prints every dialog with its numeric id, name, type (`private_chat` / `forum_group` / `group` / `channel`) and topic count for forum groups — use those ids in the config instead of guessing URLs (private groups have no resolvable link, only a numeric id).
 
 ## Operational notes
 

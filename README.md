@@ -24,6 +24,8 @@ and
 uv sync
 # one-time interactive login (stores the session file)
 uv run telegram-history-scrub --login --config configs/jon.yaml
+# list dialogs (id, name, type, topic count) to pick config targets — read-only
+uv run telegram-history-scrub --list-chats --config configs/jon.yaml
 # dry-run
 uv run telegram-history-scrub --config configs/jon.yaml
 # live purge

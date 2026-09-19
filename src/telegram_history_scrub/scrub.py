@@ -148,6 +148,46 @@ async def run_scrub(cfg: Config) -> int:
         await client.disconnect()
 
 
+async def list_chats(cfg: Config) -> None:
+    """Print all dialogs (id, name, type, topic count) so config targets can
+    be picked safely — no deletion, read-only."""
+    client = TelegramClient(str(cfg.session_path), cfg.api_id, cfg.api_hash)
+    await client.start()
+    try:
+        dialogs = await client.get_dialogs()
+        for dialog in sorted(dialogs, key=lambda d: str(d.id)):
+            entity = dialog.entity
+            eid = getattr(entity, "id", None)
+            name = dialog.name or ""
+            username = getattr(entity, "username", None)
+            if getattr(entity, "is_user", False):
+                kind = "private_chat"
+            elif getattr(entity, "forum", False):
+                kind = "forum_group"
+            elif getattr(entity, "is_group", False):
+                kind = "group"
+            elif getattr(entity, "is_channel", False):
+                kind = "channel"
+            else:
+                kind = "?"
+            extra = ""
+            if kind == "forum_group":
+                try:
+                    res = await client(
+                        functions.messages.GetForumTopicsRequest(
+                            peer=entity, offset_date=0, offset_id=0, offset_topic=0, limit=1
+                        )
+                    )
+                    count = getattr(res, "count", len(res.topics))
+                    extra = f" ({count} topics)"
+                except Exception as exc:  # noqa: BLE001 - display-only helper
+                    extra = f" (topics: {type(exc).__name__})"
+            handle = f" @{username}" if username else ""
+            print(f"{eid}  {name}{handle}  [{kind}{extra}]")
+    finally:
+        await client.disconnect()
+
+
 def require_session_exists(cfg: Config) -> None:
     """Fail fast (for unattended runs) when the session file is missing."""
     if not cfg.session_path.is_file():
