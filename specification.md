@@ -35,15 +35,31 @@ Daily, unattended purge of Telegram server-side chat history for OpenClaw-relate
 ## Usage
 
 ```bash
-uv run python -m telegram_history_scrub --config config.yaml            # dry-run (default)
-uv run python -m telegram_history_scrub --config config.yaml --apply    # live purge
+uv run python -m telegram_history_scrub --config configs/jon.yaml       # dry-run (default)
+uv run python -m telegram_history_scrub --config configs/jon.yaml --apply  # live purge
 ```
 
 Session bootstrap (one-time, interactive):
 
 ```bash
-uv run python -m telegram_history_scrub --login --config config.yaml    # phone + code
+uv run python -m telegram_history_scrub --login --config configs/jon.yaml  # phone + code
 ```
+
+## Multi-user operation (FR12)
+
+One install serves every OpenClaw user; each user gets their own config, their own session, and one interactive login:
+
+- **Per-user config** — `configs/<user>.yaml`, each declaring that user's targets (chats/groups), retention, and `session_path: sessions/<user>.session`.
+- **Per-user credentials** — each user generates their own API ID + API hash (my.telegram.org) and runs `--login` **once**, creating their own session file. The session only works for that account, so it doubles as identity/consent.
+- **Per-user runner** — the daily cron/systemd loop invokes the tool once per config:
+
+```bash
+for cfg in configs/*.yaml; do
+  telegram-history-scrub --config "$cfg"
+done
+```
+
+No structural code change needed: `--config` is already the per-user selector (no separate `--user` flag), and secrets travel as env / secret-store per run.
 
 ## Operational notes
 

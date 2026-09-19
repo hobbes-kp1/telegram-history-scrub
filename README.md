@@ -23,11 +23,25 @@ and
 ```bash
 uv sync
 # one-time interactive login (stores the session file)
-uv run telegram-history-scrub --login --config config.yaml
+uv run telegram-history-scrub --login --config configs/jon.yaml
 # dry-run
-uv run telegram-history-scrub --config config.yaml
+uv run telegram-history-scrub --config configs/jon.yaml
 # live purge
-uv run telegram-history-scrub --config config.yaml --apply
+uv run telegram-history-scrub --config configs/jon.yaml --apply
+```
+
+## Multi-user
+
+One install, **per-user config + per-user session + one interactive login per user**:
+
+- `configs/<user>.yaml` — that user's targets, retention, and `session_path: sessions/<user>.session`
+- each user generates their own API ID/hash (my.telegram.org) and runs `--login` once
+- the scheduler loops over `configs/*.yaml`:
+
+```bash
+for cfg in configs/*.yaml; do
+  telegram-history-scrub --config "$cfg"
+done
 ```
 
 ## Credentials
