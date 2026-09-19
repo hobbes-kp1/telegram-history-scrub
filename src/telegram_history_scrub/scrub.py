@@ -42,6 +42,15 @@ async def _message_ids_older_than(
     async for message in client.iter_messages(**kwargs):
         if message.date is None:
             continue
+        if getattr(message, "action", None) is not None:
+            # Service messages (topic created, join/leave, pins...) are
+            # structural: Telegram refuses to delete them, so they would be
+            # recounted on every run. Never treat them as scrub targets.
+            continue
+        if topic_id is not None and message.id == topic_id:
+            # The topic's root/header message is the same structural message
+            # surfaced under the topic id — also undeletable.
+            continue
         if message.date >= cutoff:
             # iter_messages returns newest first: once we hit a message newer
             # than the cutoff, every remaining message is at least as new.
