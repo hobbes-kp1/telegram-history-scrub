@@ -210,6 +210,9 @@ async def list_chats(cfg: Config) -> None:
     client = TelegramClient(str(cfg.session_path), cfg.api_id, cfg.api_hash)
     await client.start()
     try:
+        me = await client.get_me()
+        me_name = (me.first_name or "") + (f" {me.last_name}" if getattr(me, "last_name", None) else "")
+        print(f"session account: {me_name.strip() or '?'} (id={me.id})")
         dialogs = await client.get_dialogs()
         for dialog in sorted(dialogs, key=lambda d: str(d.id)):
             entity = dialog.entity
@@ -241,6 +244,7 @@ async def list_chats(cfg: Config) -> None:
                 except Exception as exc:  # noqa: BLE001 - display-only helper
                     extra = f" (topics: {type(exc).__name__})"
             handle = f" @{username}" if username else ""
+            archived = " [archived]" if getattr(dialog, "archived", False) else ""
             peer_id = dialog.id  # pasteable form: -100… for groups, plain id for users
             if kind == "private_chat" and getattr(entity, "is_self", False):
                 hint = "config: chat: me"
@@ -252,7 +256,9 @@ async def list_chats(cfg: Config) -> None:
                 hint = "not a target (only private_chat / forum_group supported)"
             else:
                 hint = f"config: id: {peer_id}"
-            print(f"{peer_id}  {name}{handle}  [{kind}{extra}]  {hint}")
+            print(
+                f"{peer_id}{archived}  {name}{handle}  [{kind}{extra}]  {hint}"
+            )
     finally:
         await client.disconnect()
 
