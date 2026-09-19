@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 
 from telethon import TelegramClient, functions
 from telethon.errors import FloodWaitError
+from telethon.tl import types
 
 from telegram_history_scrub.config import Config, ConfigError, Target
 
@@ -76,8 +77,34 @@ async def _delete_batches(
     return deleted, skipped
 
 
+def parse_numeric_id(peer: str) -> int | None:
+    """Return the numeric dialog id if ``peer`` is a plain integer string
+    (e.g. "-1001234567890" or "1234567"), else None."""
+    try:
+        return int(str(peer).strip())
+    except ValueError:
+        return None
+
+
+async def resolve_peer(
+    client: TelegramClient, peer: str, dialogs: list
+) -> object:
+    """Resolve a target peer. Numeric strings are matched against the user's
+    dialogs (the ids printed by --list-chats); everything else (username,
+    @username, t.me link, "me") goes through Telethon's normal resolution."""
+    numeric = parse_numeric_id(peer)
+    if numeric is not None:
+        for dialog in dialogs:
+            if dialog.id == numeric:
+                return await client.get_input_entity(dialog.entity)
+        raise ValueError(
+            f"id {numeric} is not in your dialogs — run --list-chats to see valid ids"
+        )
+    return await client.get_input_entity(peer)
+
+
 async def scrub_target(
-    client: TelegramClient, target: Target, cfg: Config
+    client: TelegramClient, target: Target, cfg: Config, dialogs: list
 ) -> dict[str, int]:
     """Scrub one configured target. Returns a stats dict."""
     cutoff = cutoff_for(target, cfg)
@@ -89,7 +116,7 @@ async def scrub_target(
         cutoff.date().isoformat(),
     )
     try:
-        peer = await client.get_input_entity(target.peer)
+        peer = await resolve_peer(client, str(target.peer), dialogs)
     except (ValueError, TypeError) as exc:
         log.error("cannot resolve target %r: %s", target.peer, exc)
         return {"scanned": 0, "deleted": 0, "skipped": 0, "error": 1}
@@ -131,8 +158,9 @@ async def run_scrub(cfg: Config) -> int:
     await client.start()
     try:
         total = {"scanned": 0, "deleted": 0, "skipped": 0, "error": 0}
+        dialogs = await client.get_dialogs()
         for target in cfg.targets:
-            stats = await scrub_target(client, target, cfg)
+            stats = await scrub_target(client, target, cfg, dialogs)
             for key in total:
                 total[key] += stats.get(key, 0)
         log.info(
@@ -159,14 +187,17 @@ async def list_chats(cfg: Config) -> None:
             entity = dialog.entity
             name = dialog.name or ""
             username = getattr(entity, "username", None)
-            if getattr(entity, "is_user", False):
-                kind = "private_chat"
-            elif getattr(entity, "forum", False):
-                kind = "forum_group"
-            elif getattr(entity, "is_group", False):
+            if isinstance(entity, types.Channel):
+                if getattr(entity, "forum", False):
+                    kind = "forum_group"
+                elif getattr(entity, "megagroup", False):
+                    kind = "group"
+                else:
+                    kind = "channel"
+            elif isinstance(entity, types.Chat):
                 kind = "group"
-            elif getattr(entity, "is_channel", False):
-                kind = "channel"
+            elif isinstance(entity, types.User):
+                kind = "private_chat"
             else:
                 kind = "?"
             extra = ""
@@ -189,6 +220,8 @@ async def list_chats(cfg: Config) -> None:
                 hint = f"config: chat: {peer_id}"
             elif kind == "forum_group":
                 hint = f"config: group: {peer_id}"
+            elif kind == "group" or kind == "channel":
+                hint = "not a target (only private_chat / forum_group supported)"
             else:
                 hint = f"config: id: {peer_id}"
             print(f"{peer_id}  {name}{handle}  [{kind}{extra}]  {hint}")

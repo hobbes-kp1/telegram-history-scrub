@@ -19,3 +19,4 @@ wheels/
 sessions/
 example.config.yaml
 *.swp
+test.config.yaml
