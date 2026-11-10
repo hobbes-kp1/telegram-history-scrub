@@ -92,7 +92,9 @@ def main(argv: list[str] | None = None) -> None:
         asyncio.run(list_chats(cfg))
         return
 
-    cfg.dry_run = not args.apply
+    # Config is the default; --apply is a one-way override that forces a live run.
+    if args.apply:
+        cfg.dry_run = False
     if cfg.dry_run:
         print("DRY RUN: nothing will be deleted. Use --apply to scrub for real.")
     code = asyncio.run(run_scrub(cfg))

@@ -3,7 +3,7 @@
 # Secrets (TG_API_ID, TG_API_HASH) come from the environment / secret store.
 
 retention_default_days: 7   # messages older than this are purged
-dry_run: true               # --apply flips this at the CLI for real runs
+dry_run: true               # true = report only; false = actually delete (--apply also forces live)
 
 targets:
   # Private chats: content purged by retention, chat itself is NEVER removed.

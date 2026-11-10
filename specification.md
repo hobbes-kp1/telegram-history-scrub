@@ -23,7 +23,7 @@ Daily, unattended purge of Telegram server-side chat history for OpenClaw-relate
 - **Config file** (YAML, path via `--config` / env `SCRUB_CONFIG`):
   - `retention_default_days` (default 7)
   - `targets`: list of `{type: private_chat|forum_group, id|username, retention_days?}`
-  - `dry_run` (default true)
+  - `dry_run` (default true) — the config default; `--apply` forces a live run regardless, without touching the config
 - **Environment / secrets**:
   - `TG_API_ID`, `TG_API_HASH` (my.telegram.org credentials)
   - session file path (Telethon `.session` blob) — created once via one-time interactive login, then stored as a secret
